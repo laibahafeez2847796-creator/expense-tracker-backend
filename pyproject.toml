@@ -5,13 +5,17 @@ description = "FastAPI backend for an expense tracker app"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "bcrypt>=5.0.0",
+    "email-validator>=2.3.0",
     "fastapi>=0.115.0",
+    "pyjwt>=2.13.0",
     "uvicorn[standard]>=0.32.0",
 ]
 
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "pytest>=9.1.1",
 ]
 
 [project.scripts]

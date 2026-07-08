@@ -1,16 +1,116 @@
-from fastapi import FastAPI, HTTPException, Query
+import logging
 
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from auth import create_access_token
+from auth_middleware import JWTAuthMiddleware
+from middleware import (
+    ExpenseRateLimitMiddleware,
+    FrontendCORSMiddleware,
+    RequestLoggingMiddleware,
+)
 from schemas import (
     ExpenseCreate,
     ExpenseFilterResponse,
     ExpenseResponse,
     ExpenseUpdate,
+    LoginResponse,
     MessageResponse,
+    ProfileResponse,
+    SignupResponse,
     TotalSpendingResponse,
+    UserLogin,
+    UserProfile,
+    UserSignup,
 )
+from docs_ui import configure_docs
 from store import store
+from user_store import user_store
 
-app = FastAPI(title="Expense Tracker API")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+
+app = FastAPI(title="Expense Tracker API", docs_url=None, redoc_url=None)
+configure_docs(app)
+app.add_middleware(JWTAuthMiddleware)
+app.add_middleware(ExpenseRateLimitMiddleware)
+app.add_middleware(RequestLoggingMiddleware)
+app.add_middleware(FrontendCORSMiddleware)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(
+    _request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    errors = exc.errors()
+    if errors:
+        first_error = errors[0]
+        field = ".".join(str(part) for part in first_error.get("loc", []) if part != "body")
+        message = first_error.get("msg", "Validation error")
+        detail = f"{field}: {message}" if field else message
+    else:
+        detail = "Validation error"
+    return JSONResponse(status_code=400, content={"detail": detail})
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
+
+def _to_user_profile(user: dict) -> UserProfile:
+    return UserProfile(id=user["id"], name=user["name"], email=user["email"])
+
+
+@app.post("/signup", response_model=SignupResponse, status_code=201)
+def signup(user_data: UserSignup) -> SignupResponse:
+    try:
+        user = user_store.create(
+            name=user_data.name,
+            email=str(user_data.email),
+            password=user_data.password,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return SignupResponse(
+        message="User registered successfully",
+        user=_to_user_profile(user),
+    )
+
+
+@app.post("/login", response_model=LoginResponse)
+def login(credentials: UserLogin) -> LoginResponse:
+    user = user_store.get_by_email(str(credentials.email))
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    authenticated = user_store.authenticate(str(credentials.email), credentials.password)
+    if authenticated is None:
+        raise HTTPException(status_code=401, detail="Invalid password")
+
+    token = create_access_token(user_id=user["id"], email=user["email"])
+    return LoginResponse(
+        message="Login successful",
+        access_token=token,
+        user=_to_user_profile(user),
+    )
+
+
+@app.get("/profile", response_model=ProfileResponse)
+def get_profile(request: Request) -> ProfileResponse:
+    user = user_store.get_by_id(request.state.user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    return ProfileResponse(
+        message="Profile retrieved successfully",
+        user=_to_user_profile(user),
+    )
 
 
 def _to_expense_response(expense: dict) -> ExpenseResponse:

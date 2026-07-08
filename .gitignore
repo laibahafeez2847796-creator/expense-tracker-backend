@@ -11,3 +11,5 @@ wheels/
 
 # Local expense data
 expenses.json
+rate_limits.json
+users.json

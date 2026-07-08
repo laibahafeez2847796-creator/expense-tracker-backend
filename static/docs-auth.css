@@ -1,0 +1,209 @@
+/* Hide default Swagger authorize control — we use a custom Authentication button */
+.swagger-ui .auth-wrapper,
+.swagger-ui .btn.authorize {
+  display: none !important;
+}
+
+/* Custom top bar with Authentication button */
+#custom-docs-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 12px 24px;
+  background: #fff;
+  border-bottom: 1px solid #e8e8e8;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+#auth-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border: none;
+  border-radius: 6px;
+  background: #1b1b1b;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+
+#auth-open-btn:hover {
+  background: #333;
+}
+
+#auth-open-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+/* Lock icon on the LEFT of each endpoint row */
+.swagger-ui .opblock-summary {
+  position: relative;
+}
+
+.swagger-ui .opblock-summary-control {
+  display: flex !important;
+  align-items: center !important;
+}
+
+.swagger-ui .opblock-lock-indicator {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 10px;
+  color: #bdbdbd;
+  transition: color 0.2s ease;
+}
+
+.swagger-ui .opblock-lock-indicator.authenticated {
+  color: #111;
+}
+
+.swagger-ui .opblock-lock-indicator svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+/* Authentication modal */
+#auth-modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 10000;
+  align-items: center;
+  justify-content: center;
+}
+
+#auth-modal-overlay.open {
+  display: flex;
+}
+
+#auth-modal {
+  background: #fff;
+  border-radius: 10px;
+  width: min(420px, 92vw);
+  padding: 28px 28px 24px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+}
+
+#auth-modal h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #111;
+}
+
+#auth-modal .auth-subtitle {
+  margin: 0 0 20px;
+  font-size: 14px;
+  color: #666;
+  line-height: 1.5;
+}
+
+#auth-modal label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #333;
+}
+
+#auth-modal input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+#auth-modal .password-wrap {
+  position: relative;
+}
+
+#auth-modal .password-wrap input {
+  padding-right: 40px;
+  margin-bottom: 0;
+}
+
+#auth-modal .password-toggle {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #888;
+  font-size: 16px;
+  padding: 4px;
+}
+
+#auth-modal .auth-error {
+  display: none;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  background: #fef2f2;
+  color: #b91c1c;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+#auth-modal .auth-error.visible {
+  display: block;
+}
+
+#auth-modal .auth-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+#auth-modal .btn-cancel {
+  padding: 9px 18px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background: #fff;
+  color: #333;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+#auth-modal .btn-authorize {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 18px;
+  border: none;
+  border-radius: 6px;
+  background: #1b1b1b;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#auth-modal .btn-authorize:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+#auth-modal .auth-note {
+  margin: 16px 0 0;
+  font-size: 12px;
+  color: #888;
+  text-align: center;
+}

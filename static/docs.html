@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Expense Tracker API - Docs</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css"
+    />
+    <link rel="stylesheet" href="/static/docs-auth.css" />
+  </head>
+  <body>
+    <div id="custom-docs-topbar">
+      <button type="button" id="auth-open-btn" aria-label="Open authentication">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-7 8.73V17a1 1 0 1 1 2 0v-.27a2 2 0 1 1-2 0zM9 8V6a3 3 0 0 1 6 0v2H9z"
+          />
+        </svg>
+        Authentication
+      </button>
+    </div>
+
+    <div id="swagger-ui"></div>
+
+    <div id="auth-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+      <div id="auth-modal">
+        <h2 id="auth-modal-title">Authentication</h2>
+        <p class="auth-subtitle">
+          This API requires authentication. Please enter your credentials to continue.
+        </p>
+
+        <form id="auth-form">
+          <label for="auth-email">Username</label>
+          <input
+            id="auth-email"
+            type="email"
+            placeholder="jane@example.com"
+            autocomplete="username"
+            required
+          />
+
+          <label for="auth-password">Password</label>
+          <div class="password-wrap">
+            <input
+              id="auth-password"
+              type="password"
+              placeholder="••••••••"
+              autocomplete="current-password"
+              required
+            />
+            <button type="button" id="password-toggle" class="password-toggle" aria-label="Show password">
+              👁
+            </button>
+          </div>
+
+          <p id="auth-error" class="auth-error" role="alert"></p>
+
+          <div class="auth-actions">
+            <button type="button" id="auth-modal-cancel" class="btn-cancel">Cancel</button>
+            <button type="submit" id="auth-submit-btn" class="btn-authorize">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path
+                  d="M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-7 8.73V17a1 1 0 1 1 2 0v-.27a2 2 0 1 1-2 0zM9 8V6a3 3 0 0 1 6 0v2H9z"
+                />
+              </svg>
+              Authorize
+            </button>
+          </div>
+        </form>
+
+        <p class="auth-note">
+          After successful authentication, the lock icons will turn black.
+        </p>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+    <script src="/static/docs-auth.js"></script>
+    <script>
+      window.onload = function () {
+        const ui = SwaggerUIBundle({
+          url: "/openapi.json",
+          dom_id: "#swagger-ui",
+          persistAuthorization: true,
+          deepLinking: true,
+          presets: [SwaggerUIBundle.presets.apis, SwaggerUIBundle.SwaggerUIStandalonePreset],
+          layout: "BaseLayout",
+        });
+
+        window.initCustomDocsAuth(ui);
+      };
+    </script>
+  </body>
+</html>
