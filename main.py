@@ -1,4 +1,5 @@
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -26,6 +27,8 @@ from schemas import (
     UserSignup,
 )
 from docs_ui import configure_docs
+from database import init_db
+from migrate_data import migrate_expenses_from_json
 from store import store
 from user_store import user_store
 
@@ -34,10 +37,19 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
 
-app = FastAPI(title="Expense Tracker API", docs_url=None, redoc_url=None)
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    user_store.ensure_admin()
+    migrate_expenses_from_json()
+    yield
+
+
+app = FastAPI(title="Expense Tracker API", docs_url=None, redoc_url=None, lifespan=lifespan)
 configure_docs(app)
-app.add_middleware(JWTAuthMiddleware)
 app.add_middleware(ExpenseRateLimitMiddleware)
+app.add_middleware(JWTAuthMiddleware)
 app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(FrontendCORSMiddleware)
 
@@ -113,18 +125,24 @@ def get_profile(request: Request) -> ProfileResponse:
     )
 
 
-def _to_expense_response(expense: dict) -> ExpenseResponse:
+def _is_admin(request: Request) -> bool:
+    return user_store.is_admin(request.state.user_id)
+
+
+def _to_expense_response(expense: dict, *, include_user_id: bool = False) -> ExpenseResponse:
     return ExpenseResponse(
         id=expense["id"],
         title=expense["title"],
         category=expense["category"],
         amount=expense["amount"],
+        user_id=expense.get("user_id") if include_user_id else None,
     )
 
 
 @app.post("/expenses", response_model=MessageResponse)
-def create_expense(expense: ExpenseCreate) -> MessageResponse:
+def create_expense(request: Request, expense: ExpenseCreate) -> MessageResponse:
     store.create(
+        user_id=request.state.user_id,
         title=expense.title,
         category=expense.category,
         amount=expense.amount,
@@ -134,28 +152,37 @@ def create_expense(expense: ExpenseCreate) -> MessageResponse:
 
 
 @app.get("/expenses", response_model=list[ExpenseResponse])
-def get_all_expenses() -> list[ExpenseResponse]:
-    return [_to_expense_response(expense) for expense in store.get_all()]
+def get_all_expenses(request: Request) -> list[ExpenseResponse]:
+    admin = _is_admin(request)
+    return [
+        _to_expense_response(expense, include_user_id=admin)
+        for expense in store.get_all(request.state.user_id, is_admin=admin)
+    ]
 
 
 @app.get("/expenses/filter", response_model=list[ExpenseFilterResponse])
-def filter_expenses(category: str = Query(...)) -> list[ExpenseFilterResponse]:
-    results = store.filter_by_category(category)
+def filter_expenses(request: Request, category: str = Query(...)) -> list[ExpenseFilterResponse]:
+    admin = _is_admin(request)
+    results = store.filter_by_category(category, request.state.user_id, is_admin=admin)
     return [ExpenseFilterResponse(**item) for item in results]
 
 
 @app.get("/expenses/{expense_id}", response_model=ExpenseResponse)
-def get_expense(expense_id: int) -> ExpenseResponse:
-    expense = store.get_by_id(expense_id)
+def get_expense(request: Request, expense_id: int) -> ExpenseResponse:
+    admin = _is_admin(request)
+    expense = store.get_by_id(expense_id, request.state.user_id, is_admin=admin)
     if expense is None:
         raise HTTPException(status_code=404, detail="Expense not found")
-    return _to_expense_response(expense)
+    return _to_expense_response(expense, include_user_id=admin)
 
 
 @app.put("/expenses/{expense_id}", response_model=MessageResponse)
-def update_expense(expense_id: int, updates: ExpenseUpdate) -> MessageResponse:
+def update_expense(
+    request: Request, expense_id: int, updates: ExpenseUpdate
+) -> MessageResponse:
     updated = store.update(
         expense_id,
+        request.state.user_id,
         updates.model_dump(exclude_unset=True),
     )
     if updated is None:
@@ -164,21 +191,25 @@ def update_expense(expense_id: int, updates: ExpenseUpdate) -> MessageResponse:
 
 
 @app.delete("/expenses/{expense_id}", response_model=MessageResponse)
-def delete_expense(expense_id: int) -> MessageResponse:
-    deleted = store.delete(expense_id)
+def delete_expense(request: Request, expense_id: int) -> MessageResponse:
+    deleted = store.delete(expense_id, request.state.user_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Expense not found")
     return MessageResponse(message="Expense deleted successfully")
 
 
 @app.get("/total-spending", response_model=TotalSpendingResponse)
-def get_total_spending() -> TotalSpendingResponse:
-    return TotalSpendingResponse(totalSpent=store.total_spending())
+def get_total_spending(request: Request) -> TotalSpendingResponse:
+    admin = _is_admin(request)
+    return TotalSpendingResponse(
+        totalSpent=store.total_spending(request.state.user_id, is_admin=admin)
+    )
 
 
 @app.get("/spending-by-category")
-def get_spending_by_category() -> dict[str, float]:
-    return store.spending_by_category()
+def get_spending_by_category(request: Request) -> dict[str, float]:
+    admin = _is_admin(request)
+    return store.spending_by_category(request.state.user_id, is_admin=admin)
 
 
 def run() -> None:

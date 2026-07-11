@@ -9,7 +9,15 @@ wheels/
 # Virtual environments
 .venv
 
-# Local expense data
+# Local data files
+data/rate_limits.json
+data/*.json
+
+# Legacy JSON files (root)
 expenses.json
 rate_limits.json
 users.json
+
+# Environment / secrets
+.env
+postman/.env

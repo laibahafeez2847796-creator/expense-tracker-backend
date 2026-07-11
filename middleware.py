@@ -17,7 +17,7 @@ ALLOWED_METHODS = "GET, POST, PUT, DELETE"
 ALLOWED_HEADERS = "Content-Type, Authorization"
 CREATE_EXPENSE_PATH = "/expenses"
 MAX_EXPENSES_PER_DAY = 5
-RATE_LIMIT_FILE = Path(__file__).parent / "rate_limits.json"
+RATE_LIMIT_FILE = Path(__file__).parent / "data" / "rate_limits.json"
 
 
 def _get_client_id(request: Request) -> str:
@@ -117,7 +117,7 @@ class ExpenseRateLimitMiddleware(BaseHTTPMiddleware):
         if request.method != "POST" or request.url.path != CREATE_EXPENSE_PATH:
             return await call_next(request)
 
-        client_id = _get_client_id(request)
+        client_id = str(getattr(request.state, "user_id", None) or _get_client_id(request))
         if not expense_rate_limiter.try_acquire(client_id):
             rate_limit_logger.warning(
                 "Rate limit reached for client %s (%s/%s expenses today)",

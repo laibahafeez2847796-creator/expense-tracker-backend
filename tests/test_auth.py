@@ -1,13 +1,10 @@
-import json
+import pytest
 from datetime import timedelta
 from pathlib import Path
 
-import pytest
 from starlette.testclient import TestClient
 
 from auth import create_access_token
-from main import app
-from user_store import USERS_FILE, UserStore
 
 SIGNUP_PAYLOAD = {
     "name": "Jane Doe",
@@ -16,26 +13,15 @@ SIGNUP_PAYLOAD = {
 }
 
 
-@pytest.fixture
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    users_file = tmp_path / "users.json"
-    test_store = UserStore(data_file=users_file)
-    monkeypatch.setattr("main.user_store", test_store)
-    return TestClient(app)
-
-
 def test_signup_with_valid_data(client: TestClient) -> None:
     response = client.post("/signup", json=SIGNUP_PAYLOAD)
 
     assert response.status_code == 201
-    assert response.json() == {
-        "message": "User registered successfully",
-        "user": {
-            "id": 1,
-            "name": "Jane Doe",
-            "email": "jane@example.com",
-        },
-    }
+    body = response.json()
+    assert body["message"] == "User registered successfully"
+    assert body["user"]["name"] == "Jane Doe"
+    assert body["user"]["email"] == "jane@example.com"
+    assert body["user"]["id"] == 2
 
 
 def test_signup_with_existing_email(client: TestClient) -> None:
@@ -58,7 +44,7 @@ def test_login_with_correct_credentials(client: TestClient) -> None:
     assert body["message"] == "Login successful"
     assert body["token_type"] == "bearer"
     assert body["user"] == {
-        "id": 1,
+        "id": 2,
         "name": "Jane Doe",
         "email": "jane@example.com",
     }
@@ -136,7 +122,7 @@ def test_profile_with_valid_token(client: TestClient) -> None:
     assert response.json() == {
         "message": "Profile retrieved successfully",
         "user": {
-            "id": 1,
+            "id": 2,
             "name": "Jane Doe",
             "email": "jane@example.com",
         },

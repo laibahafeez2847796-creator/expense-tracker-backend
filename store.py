@@ -1,109 +1,102 @@
-import json
 from datetime import date
-from pathlib import Path
 
-DATA_FILE = Path(__file__).parent / "expenses.json"
+from database import get_session
+from models import Expense
+
+
+def _expense_to_dict(expense: Expense) -> dict:
+    return {
+        "id": expense.id,
+        "user_id": expense.user_id,
+        "title": expense.title,
+        "category": expense.category,
+        "amount": expense.amount,
+        "date": expense.date,
+    }
 
 
 class ExpenseStore:
-    def __init__(self, data_file: Path = DATA_FILE) -> None:
-        self._data_file = data_file
-        self._expenses: list[dict] = []
-        self._next_id = 1
-        self._load()
+    def create(
+        self,
+        user_id: int,
+        title: str,
+        category: str,
+        amount: float,
+        expense_date: date,
+    ) -> dict:
+        with get_session() as session:
+            expense = Expense(
+                user_id=user_id,
+                title=title,
+                category=category,
+                amount=amount,
+                date=expense_date,
+            )
+            session.add(expense)
+            session.flush()
+            return _expense_to_dict(expense)
 
-    def _load(self) -> None:
-        if not self._data_file.exists():
-            return
+    def get_all(self, user_id: int, *, is_admin: bool = False) -> list[dict]:
+        with get_session() as session:
+            query = session.query(Expense)
+            if not is_admin:
+                query = query.filter(Expense.user_id == user_id)
+            expenses = query.order_by(Expense.id).all()
+            return [_expense_to_dict(expense) for expense in expenses]
 
-        with self._data_file.open(encoding="utf-8") as file:
-            data = json.load(file)
+    def get_by_id(self, expense_id: int, user_id: int, *, is_admin: bool = False) -> dict | None:
+        with get_session() as session:
+            expense = session.get(Expense, expense_id)
+            if expense is None:
+                return None
+            if not is_admin and expense.user_id != user_id:
+                return None
+            return _expense_to_dict(expense)
 
-        self._next_id = data.get("next_id", 1)
-        self._expenses = [self._deserialize_expense(item) for item in data.get("expenses", [])]
+    def update(
+        self, expense_id: int, user_id: int, updates: dict, *, is_admin: bool = False
+    ) -> dict | None:
+        with get_session() as session:
+            expense = session.get(Expense, expense_id)
+            if expense is None:
+                return None
+            if not is_admin and expense.user_id != user_id:
+                return None
 
-        if self._expenses:
-            self._next_id = max(self._next_id, max(expense["id"] for expense in self._expenses) + 1)
+            for key, value in updates.items():
+                if value is not None and key != "user_id" and hasattr(expense, key):
+                    setattr(expense, key, value)
 
-    def _save(self) -> None:
-        data = {
-            "next_id": self._next_id,
-            "expenses": [self._serialize_expense(expense) for expense in self._expenses],
-        }
-        with self._data_file.open("w", encoding="utf-8") as file:
-            json.dump(data, file, indent=2)
+            session.flush()
+            return _expense_to_dict(expense)
 
-    @staticmethod
-    def _serialize_expense(expense: dict) -> dict:
-        serialized = dict(expense)
-        expense_date = serialized.get("date")
-        if isinstance(expense_date, date):
-            serialized["date"] = expense_date.isoformat()
-        return serialized
+    def delete(self, expense_id: int, user_id: int, *, is_admin: bool = False) -> bool:
+        with get_session() as session:
+            expense = session.get(Expense, expense_id)
+            if expense is None:
+                return False
+            if not is_admin and expense.user_id != user_id:
+                return False
+            session.delete(expense)
+            return True
 
-    @staticmethod
-    def _deserialize_expense(expense: dict) -> dict:
-        deserialized = dict(expense)
-        expense_date = deserialized.get("date")
-        if isinstance(expense_date, str):
-            deserialized["date"] = date.fromisoformat(expense_date)
-        return deserialized
+    def filter_by_category(
+        self, category: str, user_id: int, *, is_admin: bool = False
+    ) -> list[dict]:
+        with get_session() as session:
+            query = session.query(Expense).filter(Expense.category == category)
+            if not is_admin:
+                query = query.filter(Expense.user_id == user_id)
+            expenses = query.all()
+            return [{"title": expense.title, "amount": expense.amount} for expense in expenses]
 
-    def create(self, title: str, category: str, amount: float, expense_date: date) -> dict:
-        expense = {
-            "id": self._next_id,
-            "title": title,
-            "category": category,
-            "amount": amount,
-            "date": expense_date,
-        }
-        self._expenses.append(expense)
-        self._next_id += 1
-        self._save()
-        return expense
+    def total_spending(self, user_id: int, *, is_admin: bool = False) -> float:
+        expenses = self.get_all(user_id, is_admin=is_admin)
+        return sum(expense["amount"] for expense in expenses)
 
-    def get_all(self) -> list[dict]:
-        return list(self._expenses)
-
-    def get_by_id(self, expense_id: int) -> dict | None:
-        for expense in self._expenses:
-            if expense["id"] == expense_id:
-                return expense
-        return None
-
-    def update(self, expense_id: int, updates: dict) -> dict | None:
-        expense = self.get_by_id(expense_id)
-        if expense is None:
-            return None
-
-        for key, value in updates.items():
-            if value is not None:
-                expense[key] = value
-
-        self._save()
-        return expense
-
-    def delete(self, expense_id: int) -> bool:
-        for index, expense in enumerate(self._expenses):
-            if expense["id"] == expense_id:
-                self._expenses.pop(index)
-                self._save()
-                return True
-        return False
-
-    def filter_by_category(self, category: str) -> list[dict]:
-        return [
-            {"title": expense["title"], "amount": expense["amount"]}
-            for expense in self._expenses
-            if expense["category"] == category
-        ]
-
-    def total_spending(self) -> float:
-        return sum(expense["amount"] for expense in self._expenses)
-
-    def spending_by_category(self) -> dict[str, float]:
+    def spending_by_category(self, user_id: int, *, is_admin: bool = False) -> dict[str, float]:
         totals: dict[str, float] = {}
-        for expense in self._expenses:
+        for expense in self.get_all(user_id, is_admin=is_admin):
             category = expense["category"]
             totals[category] = totals.get(category, 0) + expense["amount"]
         return totals

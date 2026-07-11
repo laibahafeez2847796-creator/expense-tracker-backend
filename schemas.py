@@ -62,6 +62,7 @@ class ExpenseResponse(BaseModel):
     title: str
     category: str
     amount: float
+    user_id: int | None = None
 
 
 class ExpenseFilterResponse(BaseModel):

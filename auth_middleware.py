@@ -6,16 +6,23 @@ from starlette.responses import JSONResponse, Response
 
 from auth import decode_access_token
 
-PROTECTED_PATHS = {"/profile"}
+PUBLIC_PATHS = {"/signup", "/login", "/docs", "/openapi.json"}
+PUBLIC_PREFIXES = ("/static",)
+
+
+def _is_public_path(path: str) -> bool:
+    if path in PUBLIC_PATHS:
+        return True
+    return any(path.startswith(prefix) for prefix in PUBLIC_PREFIXES)
 
 
 class JWTAuthMiddleware(BaseHTTPMiddleware):
-    """Verify JWT tokens for protected routes."""
+    """Verify JWT tokens for all routes except signup, login, and docs."""
 
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if request.method == "OPTIONS" or request.url.path not in PROTECTED_PATHS:
+        if request.method == "OPTIONS" or _is_public_path(request.url.path):
             return await call_next(request)
 
         auth_header = request.headers.get("Authorization")

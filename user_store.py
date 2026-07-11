@@ -1,78 +1,87 @@
-import json
-from pathlib import Path
-from threading import Lock
-
 from auth import hash_password, verify_password
+from database import get_session
+from models import User
 
-USERS_FILE = Path(__file__).parent / "users.json"
+ADMIN_EMAIL = "fro@gmail.com"
+ADMIN_PASSWORD = "fro@123"
+ADMIN_NAME = "Fro Admin"
+
+
+def _user_to_dict(user: User) -> dict:
+    return {
+        "id": user.id,
+        "name": user.name,
+        "email": user.email,
+        "password_hash": user.password_hash,
+        "is_admin": user.is_admin,
+    }
 
 
 class UserStore:
-    def __init__(self, data_file: Path = USERS_FILE) -> None:
-        self._data_file = data_file
-        self._users: list[dict] = []
-        self._next_id = 1
-        self._lock = Lock()
-        self._load()
+    def ensure_admin(self) -> None:
+        with get_session() as session:
+            for user in session.query(User).filter(User.is_admin.is_(True)).all():
+                if user.email != ADMIN_EMAIL:
+                    user.is_admin = False
 
-    def _load(self) -> None:
-        if not self._data_file.exists():
-            return
+            admin = session.query(User).filter(User.email == ADMIN_EMAIL).first()
+            if admin is None:
+                session.add(
+                    User(
+                        name=ADMIN_NAME,
+                        email=ADMIN_EMAIL,
+                        password_hash=hash_password(ADMIN_PASSWORD),
+                        is_admin=True,
+                    )
+                )
+                return
 
-        with self._data_file.open(encoding="utf-8") as file:
-            data = json.load(file)
-
-        self._next_id = data.get("next_id", 1)
-        self._users = list(data.get("users", []))
-
-        if self._users:
-            self._next_id = max(self._next_id, max(user["id"] for user in self._users) + 1)
-
-    def _save(self) -> None:
-        data = {
-            "next_id": self._next_id,
-            "users": self._users,
-        }
-        with self._data_file.open("w", encoding="utf-8") as file:
-            json.dump(data, file, indent=2)
+            if not admin.is_admin:
+                admin.is_admin = True
 
     def get_by_email(self, email: str) -> dict | None:
         normalized = email.strip().lower()
-        for user in self._users:
-            if user["email"] == normalized:
-                return user
-        return None
+        with get_session() as session:
+            user = session.query(User).filter(User.email == normalized).first()
+            return _user_to_dict(user) if user else None
 
     def get_by_id(self, user_id: int) -> dict | None:
-        for user in self._users:
-            if user["id"] == user_id:
-                return user
-        return None
+        with get_session() as session:
+            user = session.get(User, user_id)
+            return _user_to_dict(user) if user else None
+
+    def is_admin(self, user_id: int) -> bool:
+        user = self.get_by_id(user_id)
+        return user is not None and bool(user.get("is_admin"))
 
     def create(self, name: str, email: str, password: str) -> dict:
-        with self._lock:
-            normalized_email = email.strip().lower()
-            if self.get_by_email(normalized_email) is not None:
+        normalized_email = email.strip().lower()
+        if normalized_email == ADMIN_EMAIL:
+            raise ValueError("This email is reserved")
+
+        with get_session() as session:
+            existing = session.query(User).filter(User.email == normalized_email).first()
+            if existing is not None:
                 raise ValueError("Email already registered")
 
-            user = {
-                "id": self._next_id,
-                "name": name.strip(),
-                "email": normalized_email,
-                "password_hash": hash_password(password),
-            }
-            self._users.append(user)
-            self._next_id += 1
-            self._save()
-            return user
+            user = User(
+                name=name.strip(),
+                email=normalized_email,
+                password_hash=hash_password(password),
+                is_admin=False,
+            )
+            session.add(user)
+            session.flush()
+            return _user_to_dict(user)
 
     def authenticate(self, email: str, password: str) -> dict | None:
-        user = self.get_by_email(email)
-        if user is None:
-            return None
-        if not verify_password(password, user["password_hash"]):
-            return None
-        return user
+        with get_session() as session:
+            user = session.query(User).filter(User.email == email.strip().lower()).first()
+            if user is None:
+                return None
+            if not verify_password(password, user.password_hash):
+                return None
+            return _user_to_dict(user)
 
 
 user_store = UserStore()
